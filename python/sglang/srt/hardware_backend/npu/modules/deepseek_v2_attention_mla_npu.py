@@ -590,11 +590,7 @@ def prepare_dcp_extend_metadata_npu(
     """
     # The gathered-KV operator path is bf16/fp16 only; any other KV dtype keeps
     # the query gather rather than raising there.
-    if kv_cache_dtype not in (torch.bfloat16, torch.float16):
-        return None
-    backend = get_mla_dcp_backend(forward_context.get_attn_backend())
-    # Draft workers keep a replicated KV pool even with a DCP target.
-    if getattr(backend, "is_draft_worker", False) or not m.use_dsa:
+    if not m.use_dsa or kv_cache_dtype not in (torch.bfloat16, torch.float16):
         return None
     parallel = runtime_context.get_parallel()
     prefix_sum = sum(int(p) for p in extend_prefix_lens_cpu)
@@ -606,6 +602,10 @@ def prepare_dcp_extend_metadata_npu(
         m.config.qk_rope_head_dim,
         kv_cache_dtype.itemsize,
     ):
+        return None
+    backend = get_mla_dcp_backend(forward_context.get_attn_backend())
+    # Draft workers keep a replicated KV pool even with a DCP target.
+    if getattr(backend, "is_draft_worker", False):
         return None
     metadata = prepare_decode_context_parallel_metadata(
         kv_cache_dtype=kv_cache_dtype,
